@@ -82,7 +82,17 @@ const Scorebook=(()=>{
    // failures, and only for the score that is still wanted. Do not retry 404.
    const want=key=>requested===key||requested==='preview/'+key||
      (key.startsWith('rage')&&requested==='boss'+key.at(-1))
+   // When WebKit reloads the page, fetch rejects before pagehide. A retry at
+   // this point would belong to the old document. Only listen while loading.
+   const leavingPage=new Error('Navigation cancelled the pending cue')
    async function download(key,meta){
+     let leaving=false
+     const leave=()=>{leaving=true}
+     globalThis.addEventListener?.('beforeunload',leave)
+     try{return await fetchCue(key,meta,()=>leaving)}
+     finally{globalThis.removeEventListener?.('beforeunload',leave)}
+   }
+   async function fetchCue(key,meta,leaving){
      const url='assets/'+meta.file+'.mp3?v=5.1.0'
      for(let pass=0;pass<3;pass++){
        let response
@@ -95,9 +105,11 @@ const Scorebook=(()=>{
          if(!Number.isFinite(decoded.duration)||decoded.duration+.001<(meta.pad||0)+(meta.length||0))throw Error('Truncated cue')
          return decoded
        }catch(error){
+         if(leaving())throw leavingPage
          const permanent=response&&!response.ok&&!(response.status>=500||[408,425,429].includes(response.status))
          if(permanent||disposed||!want(key)||pass===2)throw error
          await new Promise(done=>setTimeout(done,pass?1250:360))
+         if(leaving())throw leavingPage
          if(disposed||!want(key))throw error
        }
      }
@@ -182,9 +194,11 @@ const Scorebook=(()=>{
        notify({key,preview,status:'playing'})
        if(!preview&&/^boss[0-3]$/.test(key)&&!globalThis.navigator?.connection?.saveData)
          file('rage'+next.act).catch(()=>{})
-     }catch{
+     }catch(error){
        if(token===version){
-         fade(Math.max(at,ctx.currentTime));requested=''
+         requested=''
+         if(error===leavingPage)return
+         fade(Math.max(at,ctx.currentTime))
          notify({key,preview,status:'error'})
        }
      }
