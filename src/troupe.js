@@ -157,27 +157,31 @@ const Troupe=(()=>{
      const c=storm?ink:F[0]
      // Lower corners on the fortissimo player. A small highlight separates
      // the lips from the shadow beneath the chin.
-     l(c,x-w,y,x+w,y)
+     const right=x+w-(side?0:1)
+     l(c,x-w,y,right,y)
      if(storm){
-       r(c,x-w-1,y+1,3);r(c,x+w-1,y+1,2)
+       r(c,x-w-1,y+1,3);r(c,right-1,y+1,2)
        r(F[1],x-3,y+1,7);r(F[4],x-3,y+2,6);r(F[2],x-3,y+4,6)
      }else if(!sea){
        r(F[1],x-w+1,y+1,w+2);r(F[5],x-1,y+2,4)
        r(F[2],x-2,y+4,4)
      }
    }
-   function eye(right){
-     const slope=storm?3:sea?2:flight?2:0
+   function eye(){
+     const slope=storm?2:night?0:1
      p(F[2],2,20,7,17,12,19,12,24,7,26,3,24)
      l(ink,2,17+slope,8,17,2);r(ink,9,18,2,2)
-     if(storm){r(ink,2,20,4);l(F[1],1,15,2,18);l(F[1],10,22,12,21)}
+     if(storm){r(ink,2,20,2);l(F[1],1,15,2,18);l(F[1],10,22,12,21)}
      if(night){r(F[4],2,17,2);l(F[5],6,16,10,17)}
+     if(flight){r(F[3],5,17,2);r(ink,5,16,4)}
+     if(sea)r(D[1],3,19,6)
      if(open){
-       r(F[5],4,21,6,3);r(silk[6],4,22,6,2)
-       const pupil=right?7:4
-       l(ink,3,storm?22:21,10,21)
-       r(ink,pupil,21,3,4);r(shine,pupil+(right?0:1),22)
-       if(night||flight)r(D[3],pupil+1,24,2)
+       // Six pixels across. Keep one light column on each side of the iris.
+       r(F[0],2,21,8);r(ink,8,21,2)
+       r(silk[5],3,22,6,2);r(F[5],3,23);r(F[5],8,23)
+       r(ink,4,21,4,4);r(D[3],5,24,2)
+       r(F[1],4,24);r(F[1],7,24)
+       r(F[1],9,22)
      }else l(ink,3,23,9,22)
      l(storm?F[1]:F[2],5,25,9,25)
      r(F[3],7,26,4,3)
@@ -192,11 +196,11 @@ const Troupe=(()=>{
      p(F[3],2-w,16,-7,8,8,9,w-2,14,w-3,27,w-7,36,jaw-2,38,2-jaw,38,7-w,36,3-w,26)
      o(F[4],0,18,w-4,10);r(F[4],-10,22,20,6);r(F[5],-7,12,10,2)
      if(storm){r(F[2],-6,14,12);r(F[4],-3,15,8)}
-     // The eyes follow the same point to the right. Leave more cheek on
-     // the nearer side of the face and a fine rim of reflected light.
-     g.save();g.translate(1,0);eye(true);g.scale(-1,1);eye(false);g.restore()
-     p(F[2],0,20,2,20,6,28,3,30,-2,28)
-     r(F[5],1,22,2,6);r(F[1],-2,28,3);r(F[1],4,28,2);r(F[0],2,29,3)
+     // Both eyes share the same centre line and a single light source.
+     pair(eye)
+     if(open){r(shine,-7,22);r(shine,5,22)}
+     p(F[2],-1,20,1,20,4,28,1,30,-4,28)
+     r(F[5],-1,22,2,6);r(F[1],-3,28,2);r(F[1],1,28,2);r(F[0],-1,29,2)
      l(F[4],-8,29,-5,27,2);l(F[4],6,26,9,27)
      if(night)r(F[5],-6,15,10)
      if(flight)l(F[2],-7,30,-4,28)
@@ -212,7 +216,7 @@ const Troupe=(()=>{
        r(D[3],-4,37,3,3);r(D[4],-5,37,2);r(D[3],1,38,4);r(D[1],1,40,3,2)
        l(D[1],-4,30,-10,34,2);l(D[1],2,30,9,34,2)
      }
-     mouth(2,32)
+     mouth(0,32)
    }
    function profile(){
      const edge=storm?18:night?15:16
