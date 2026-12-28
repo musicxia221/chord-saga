@@ -450,6 +450,20 @@ const FieldView=(()=>{
      for(const spot of points)if(spot.type==='note'&&eligible(spot))note(spot,t)
      const heroHeight=Math.round(master?Math.min(tile*2.36,H*.259):1.97*tile)
      const footY=py(heroY)+Math.round(tile*.22),footX=px(heroX)
+     // Fade only the part of a floating pad that passes in front of the
+     // traveller. Use the projected feet, including motion between tiles.
+     if(stick?.active&&stick.owner===cv){
+       const dx=footX-stick.x,dy=footY-heroHeight*.53-stick.y,r=stick.radius
+       const x=Math.round(r+dx),y=Math.round(r+dy)
+       const mask=Math.hypot(dx,dy)<r+heroHeight
+         ? 'radial-gradient(ellipse '+Math.round(tile*1.35)+'px '+Math.round(heroHeight*.93)+'px at '+x+'px '+y+'px, #0001 52%, #000 100%)'
+         : ''
+       if(mask!==stick.mask){
+         stick.mask=mask
+         pad.style.maskImage=mask
+         pad.style.webkitMaskImage=mask
+       }
+     }
      const people=points.filter(p=>['event','elite','tune'].includes(p.type)&&eligible(p))
      people.push({x:heroX,y:heroY,type:'self'})
      people.sort((p,q)=>p.y-q.y)
@@ -686,6 +700,7 @@ const FieldView=(()=>{
      if(dir)arrows[dir].classList.remove('pressed')
      pad.classList.remove('engaged','floating')
      pad.style.removeProperty('transform')
+     pad.style.maskImage=pad.style.webkitMaskImage=''
      knob.style.removeProperty('transform')
      if(owner.hasPointerCapture(id))owner.releasePointerCapture(id)
    }
@@ -744,7 +759,7 @@ const FieldView=(()=>{
      const radius=Math.hypot(e.clientX-cx,e.clientY-cy)
      const dead=!ground&&radius<box.width*.17?Math.max(10,radius+4):10
      stick={id:e.pointerId,owner,cx,cy,x:ground?e.clientX:cx,y:ground?e.clientY:cy,
-       range:box.width*.214,dead,dir:'',active:false,timer:0}
+       radius:box.width/2,range:box.width*.214,dead,dir:'',active:false,timer:0}
      owner.setPointerCapture(e.pointerId)
      if(ground)stick.timer=setTimeout(armStick,190)
      else{
