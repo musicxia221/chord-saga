@@ -1,5 +1,5 @@
 /* World presentation. The simulation receives an input only at a tile boundary.
- * Pointer paths, keyboard steps and the on-screen directional pad share this driver. */
+ * Pointer paths, keyboard steps and the floating thumbstick share this driver. */
 const FieldView=(()=>{
  'use strict'
  const J=Journey,G=Saga
@@ -178,7 +178,7 @@ const FieldView=(()=>{
      return `<button class="spot ${p.type}${cls}" ${fromMap(p)} aria-label="前往${name}" title="${name}"><i>${icon(cls?'lock':types[p.type])}</i>${p.type==='note'?'':`<span>${info}</span>`}</button>`
    }
    const dpad=Object.keys(hotkey).map(k=>`<button class="go-${k}" data-dir="${k}" aria-label="向${{up:'上',left:'左',right:'右',down:'下'}[k]}移動">${icon('next')}</button>`).join('')
-   root.innerHTML=`<section id="world" class="world field-${act}" aria-label="${mapName(s)}，可以使用方向鍵、WASD 或點選地面移動">
+   root.innerHTML=`<section id="world" class="world field-${act}" aria-label="${mapName(s)}，可在左半邊按住滑動、點地面或用方向鍵與 WASD 移動">
    <canvas id="terrain" aria-label="可行走的像素地圖"></canvas>
    <div class="field-glass"></div><div class="marks">${points.filter(p=>p.type!=='note').map(marker).join('')}</div>
    <div class="field-top">
@@ -194,7 +194,10 @@ const FieldView=(()=>{
      <small>${ready?(J.active(s,J.point(s,'rest'))?'營火可休養 · 行前可整備':'已找回 '+s.fragments+' 張樂譜碎片'):master&&meter===2?'鳴音草中 · 弱點 '+G.C.weakLabels[s.act]:'走進鳴音草 · 點地圖找補給'}</small></span><em>帶路${icon('next')}</em>
    </button>
    ${master?`<button data-do="chapter" class="terrain-tag">${icon(chapter.icon)}<span><strong>${chapter.title}</strong><small>${chapter.tag}</small></span>${icon('next')}</button>`:''}
-   <div class="pad" role="group" aria-label="方向鍵">${dpad}<i></i></div>
+   <div class="pad" role="group" aria-label="移動搖桿，按住滑動，鬆手停下">
+     ${!act&&!f.steps?'<small class="pad-tip" aria-hidden="true">按住左側滑動</small>':''}
+     ${dpad}<i class="grip" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M20 1 24 15 39 20 24 24 20 39 16 24 1 20 16 15Z"/><path d="M20 1V20L16 15ZM39 20H20L24 15ZM20 39V20L24 24ZM1 20H20L16 24Z"/><circle cx="20" cy="20" r="3"/></svg></i>
+   </div>
    <div class="inst"><span><kbd>WASD</kbd> 移動</span><span>點擊地面行走</span><span><kbd>E</kbd> 互動</span></div>
    <button id="field-action" data-do="interact"></button>
    <button class="minimap" data-do="map" aria-label="開啟地圖"><canvas width="240" height="160"></canvas><span>${icon('map')} 地圖 <kbd>M</kbd></span></button>
@@ -207,11 +210,11 @@ const FieldView=(()=>{
    let tile,W,H,dpr,camX=0,camY=0,raf=0,lastDraw=-Infinity
    let occluders=[]
    let paused=s.phase!=='field',killed=false,travel=null,frame=0,queue=[],dest=null,held=[],tapped='',lastMove=0,close=null
-   let dust=[],arrivalTimer=0,alarm=false,lockedIn=false,nearID='',updated=true
+   let stick=null,dust=[],arrivalTimer=0,alarm=false,lockedIn=false,nearID='',updated=true
    let heroX=f.x,heroY=f.y,minikey='',focusX=f.x,focusRow=f.y,settle=-Infinity
    if(master){
      cv.dataset.hero=master.id
-     cv.setAttribute('aria-label',master.name+' · '+Troupe.names[s.maestro]+'造型，可用方向鍵或點擊地面移動')
+     cv.setAttribute('aria-label',master.name+' · '+Troupe.names[s.maestro]+'造型，可在左半邊按住滑動、點地面或用方向鍵移動')
    }
    let targetPath=[]
    const on=(el,ev,cb,opts={})=>el.addEventListener(ev,cb,{...opts,signal:controller.signal})
@@ -526,14 +529,19 @@ const FieldView=(()=>{
      clearTimeout(arrivalTimer)
      arrivalTimer=setTimeout(()=>el.classList.remove('visible'),time)
    }
-   function stop(cancelMotion=false){
+   function clearCourse(){
      held=[];tapped='';queue=[];targetPath=[];dest=null
+     for(const el of Object.values(arrows))el.classList.remove('pressed')
+   }
+   function stop(cancelMotion=false){
+     releaseStick()
+     clearCourse()
      if(cancelMotion&&!alarm){heroX=f.x;heroY=f.y;frame=0;travel=null}
-     for(const el of root.querySelectorAll('[data-dir]'))el.classList.remove('pressed')
      if(!killed)updateHUD(true)
    }
    function footfall(d,t){
      if(killed||paused||alarm||s.phase!=='field')return
+     if(tip&&!tip.hidden)tip.hidden=true
      const fromX=f.x,fromY=f.y,fromDir=f.dir
      const result=G.step(s,d)
      lastMove=t
@@ -546,7 +554,7 @@ const FieldView=(()=>{
      if(master)frame=(f.steps-1)%2*8
      updated=true
      if(result.encounter){
-       alarm=true;queue=[];targetPath=[];held=[];tapped='';dest=null
+       alarm=true;releaseStick();clearCourse()
        wrap.classList.add('busy')
      }
      if(result.collected){
@@ -612,9 +620,9 @@ const FieldView=(()=>{
        if(killed||paused)return
      }
      if(!travel&&!alarm){
-       const d=tapped||held.at(-1)||queue[0]
+       const d=stick?.dir||tapped||held.at(-1)||queue[0]
        if(d&&t-lastMove>72){
-         if(!tapped&&!held.length){queue.shift();targetPath.shift()}
+         if(!stick?.dir&&!tapped&&!held.length){queue.shift();targetPath.shift()}
          tapped=''
          footfall(d,t)
        }
@@ -625,16 +633,17 @@ const FieldView=(()=>{
    }
    function begin(d){
      if(alarm||paused||killed||!J.directions[d])return
+     releaseStick()
      unlockAudio()
      queue=[];targetPath=[];dest=null
      if(!held.includes(d))held.push(d)
      tapped=d
-     root.querySelector('[data-dir="'+d+'"]')?.classList.add('pressed')
+     arrows[d].classList.add('pressed')
      updateHUD()
    }
    function end(d){
      held=held.filter(k=>k!==d)
-     root.querySelector('[data-dir="'+d+'"]')?.classList.remove('pressed')
+     if(stick?.dir!==d)arrows[d].classList.remove('pressed')
    }
    function routeTo(point){
      if(killed||paused||alarm||!point||s.phase!=='field')return false
@@ -664,27 +673,107 @@ const FieldView=(()=>{
      const g=J.grass(s,f.x,f.y)
      routeTo(g>=0?J.point(s,'wild'+g):J.goal(s))
    }
-   let pressed=''
-   const pad=$('.pad')
-   const release=()=>{if(pressed)end(pressed);pressed=''}
-   on(pad,'pointerdown',e=>{
-     const d=e.target.closest('[data-dir]')?.dataset.dir
-     if(!d||e.button!==0)return
-     e.preventDefault();pad.setPointerCapture(e.pointerId)
-     release();pressed=d;begin(d)
+   // A single pointer owns the stick. Ground taps still reach the map until
+   // the finger travels far enough, or stays down to summon the floating pad.
+   const pad=$('.pad'),knob=pad.querySelector('.grip'),tip=pad.querySelector('.pad-tip')
+   const arrows=Object.fromEntries(Array.from(pad.querySelectorAll('[data-dir]'),el=>[el.dataset.dir,el]))
+   let consumed=false
+   function releaseStick(){
+     if(!stick)return
+     const {id,owner,timer,dir}=stick
+     stick=null
+     clearTimeout(timer)
+     if(dir)arrows[dir].classList.remove('pressed')
+     pad.classList.remove('engaged','floating')
+     pad.style.removeProperty('transform')
+     knob.style.removeProperty('transform')
+     if(owner.hasPointerCapture(id))owner.releasePointerCapture(id)
+   }
+   function armStick(){
+     if(!stick||stick.active||paused||killed||alarm)return
+     clearTimeout(stick.timer)
+     stick.active=true
+     if(tip)tip.hidden=true
+     consumed=true
+     // Clear the route, but allow the current step to land normally.
+     clearCourse()
+     unlockAudio()
+     pad.classList.add('engaged')
+     if(stick.owner===cv){
+       pad.classList.add('floating')
+       pad.style.transform='translate('+(stick.x-stick.cx)+'px,'+(stick.y-stick.cy)+'px)'
+     }
+     updateHUD()
+     updated=true
+   }
+   function aimStick(x,y){
+     const a=stick,dx=x-a.x,dy=y-a.y,r=Math.hypot(dx,dy)
+     if(!a.active){
+       if(r<10)return
+       armStick()
+     }
+     const scale=a.range/Math.max(a.range,r)
+     knob.style.transform='translate('+Math.round(dx*scale)+'px,'+Math.round(dy*scale)+'px)'
+     let dir=''
+     // Different enter/exit thresholds suppress drift. Near a diagonal,
+     // keep the previous axis until the thumb has clearly crossed over.
+     if(r>=(a.dir?6:a.dead)){
+       a.dead=10
+       const bias=!a.dir ? 1 : (a.dir==='left'||a.dir==='right') ? .8 : 1.25
+       dir=Math.abs(dx)>Math.abs(dy)*bias?(dx>0?'right':'left'):(dy>0?'down':'up')
+     }
+     if(a.dir===dir)return
+     if(a.dir)arrows[a.dir].classList.remove('pressed')
+     a.dir=dir
+     if(!dir)return
+     arrows[dir].classList.add('pressed')
+     // Commit the first tile immediately, even for a very short flick.
+     // A change of direction while walking is sampled at the next tile.
+     if(!travel)footfall(dir,performance.now())
+   }
+   function pressStick(e){
+     if(stick||paused||killed||alarm||e.button!==0||!e.isPrimary)return
+     consumed=false
+     const owner=e.currentTarget,ground=owner===cv
+     if(ground&&e.clientX>=W/2)return
+     const box=pad.getBoundingClientRect()
+     if(!box.width)return
+     const cx=box.left+box.width/2,cy=box.top+box.height/2
+     // The fixed grip can be picked up off-centre. Keep its visible centre
+     // neutral even then, and let a direct press on an arrow step immediately.
+     const radius=Math.hypot(e.clientX-cx,e.clientY-cy)
+     const dead=!ground&&radius<box.width*.17?Math.max(10,radius+4):10
+     stick={id:e.pointerId,owner,cx,cy,x:ground?e.clientX:cx,y:ground?e.clientY:cy,
+       range:box.width*.214,dead,dir:'',active:false,timer:0}
+     owner.setPointerCapture(e.pointerId)
+     if(ground)stick.timer=setTimeout(armStick,190)
+     else{
+       e.preventDefault()
+       armStick()
+       if(radius>=dead)aimStick(e.clientX,e.clientY)
+     }
+   }
+   for(const owner of [pad,cv]){
+     on(owner,'pointerdown',pressStick)
+     on(owner,'contextmenu',e=>{if(stick||owner===pad)e.preventDefault()})
+     on(owner,'lostpointercapture',e=>{
+       if(e.target===owner&&stick?.id===e.pointerId&&stick.owner===owner)releaseStick()
+     })
+   }
+   on(window,'pointermove',e=>{
+     if(stick?.id!==e.pointerId)return
+     if(e.pointerType==='mouse'&&!(e.buttons&1)){releaseStick();return}
+     aimStick(e.clientX,e.clientY)
    })
-   on(pad,'pointermove',e=>{
-     if(!pressed)return
-     const d=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-dir]')?.dataset.dir
-     if(d&&d!==pressed){release();pressed=d;begin(d)}
+   for(const ev of ['pointerup','pointercancel'])on(window,ev,e=>{
+     if(stick?.id===e.pointerId)releaseStick()
    })
-   for(const ev of ['pointerup','pointercancel','lostpointercapture'])on(pad,ev,release)
    on(pad,'click',e=>{
      const d=e.target.closest('[data-dir]')?.dataset.dir
      if(d&&e.detail===0){begin(d);end(d)}
    })
    on(cv,'click',e=>{
-     if(alarm||paused)return
+     if(alarm||paused||consumed||stick)return
      const box=cv.getBoundingClientRect()
      const x=Math.floor((e.clientX-box.left-camX)/tile),y=Math.floor((e.clientY-box.top-camY)/tile)
      const spot=points.find(p=>eligible(p)&&p.type!=='wild'&&p.x===x&&(p.y===y||p.y===y+1))
@@ -701,7 +790,8 @@ const FieldView=(()=>{
    on(window,'keyup',e=>{const d=keys(e);if(d)end(d)})
    on(window,'blur',()=>stop(true))
    on(document,'visibilitychange',()=>{if(document.hidden)stop(true);else updated=true})
-   on(window,'resize',resize)
+   on(window,'pagehide',()=>stop(true))
+   on(window,'resize',()=>{releaseStick();resize()})
    if(!scene.complete){
      on(scene,'load',()=>{updated=true;resetMinimap();draw(performance.now())})
      on(scene,'error',()=>{updated=true;toast('目前顯示路線圖，仍可照常探索')})
@@ -723,7 +813,7 @@ const FieldView=(()=>{
      },
      get busy(){return alarm},
      destroy(){
-       killed=true;cancelAnimationFrame(raf);clearTimeout(arrivalTimer);controller.abort()
+       killed=true;releaseStick();cancelAnimationFrame(raf);clearTimeout(arrivalTimer);controller.abort()
      }
    }
  }

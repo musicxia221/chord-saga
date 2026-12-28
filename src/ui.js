@@ -535,7 +535,7 @@ function guide(){
  row('鍵盤','1–6 選牌，S 推薦，空白鍵演奏，R 換牌，Esc 清空或返回。敵方回合用 1、2 應對。')+
  row('看牌','滑鼠停在卡上可看詳情。手機長按看牌。點擊兩側牌堆可查看牌張。')+
  row('存檔','每次行動後自動保存在此瀏覽器。可在設定中匯出存檔，再於其他裝置載入。'),
- row('移動','方向鍵或 WASD 行走。也可以點擊地面、按住手機方向鍵，或點地圖上的目的地。按任一方向可中斷帶路。')+
+ row('移動','手機按住左下搖桿或左半邊地面滑動，鬆手停下。也能點地面、用方向鍵或 WASD 移動。手動移動可中斷帶路。')+
  row('鳴音草','在有草葉標記的草叢中連走 2 至 4 步就會遇敵。小路安全。每章擊敗兩隻敵人後，草叢就會平靜，山門也會開啟。')+
  row('精英','挑戰無聲指揮家可獲得強化牌。這場戰鬥也算在開門所需的兩場勝利內。')+
  row('沿途整備','按 E 或點地標互動。每章可以在營火休養一次、拜訪一位旅人，樂器行可重訪。')+
@@ -688,7 +688,7 @@ function drawPanel(){
  case 'draw':case 'discard':case 'deck':case 'target':html=cardList();break
  case 'loot':case 'event':case 'shop':case 'rest':html=offers();break
  case 'xp':html=box('MASTERY　·　樂感成長','累積樂感　'+profile.xp,`<p>每次獲勝立即記入樂感，已解鎖的能力從下一次冒險生效。</p><div class="rules">${G.xpLevels.map(([v,n,d])=>row((profile.xp>=v?'✓ ':v+' · ')+n,d)).join('')}</div>`,action('close','返回'));break
- case 'settings':html=box('失落的第五聲部　·　5.3.0','設定',`<div class="setlist">
+ case 'settings':html=box('失落的第五聲部　·　5.4.0','設定',`<div class="setlist">
   ${action('audio','聲音　'+(profile.sound?'開':'關'))}${action('motion','動態效果　'+(profile.motion?'開':'關'))}
   ${action('speed','快速戰鬥　'+(profile.fast?'開':'關'))}${typeof navigator.vibrate==='function'?action('vibrate','觸覺回饋　'+(profile.vibrate?'開':'關')):hasGame&&live()?action('journal','旅程樂譜'):action('hall','演奏廳')}
   ${hasGame&&live()&&typeof navigator.vibrate==='function'?action('journal','旅程樂譜'):action('help','玩法說明')}${action('xp','樂感成長　'+profile.xp)}
